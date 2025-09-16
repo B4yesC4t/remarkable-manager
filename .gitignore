@@ -1,6 +1,5 @@
 # Dependencies
 node_modules/
-package-lock.json
 yarn.lock
 pnpm-lock.yaml
 
@@ -25,10 +24,6 @@ out/
 build/
 *.local
 
-# Electron
-electron-builder.yml
-electron-builder.json5
-
 # OS files
 .DS_Store
 .DS_Store?
@@ -38,6 +33,9 @@ electron-builder.json5
 ehthumbs.db
 Thumbs.db
 desktop.ini
+*.app
+*.dmg
+*.pkg
 
 # IDE files
 .vscode/*
@@ -60,11 +58,6 @@ desktop.ini
 .env.test.local
 .env.production.local
 
-# macOS
-*.app
-*.dmg
-*.pkg
-
 # Temporary files
 tmp/
 temp/
@@ -73,9 +66,4 @@ temp/
 *.tmp
 *.bak
 *.backup
-
-# Debug
 debug.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
