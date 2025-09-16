@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>reMarkable Manager</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- 连接页面 -->
+  <div id="connectionPage" class="page active">
+    <div class="container">
+      <h1>连接到 reMarkable 设备</h1>
+      <div class="connection-form">
+        <div class="form-group">
+          <label for="deviceIp">设备 IP 地址:</label>
+          <input type="text" id="deviceIp" placeholder="例如: 192.168.1.100" required>
+        </div>
+        <div class="form-group">
+          <label for="username">用户名:</label>
+          <input type="text" id="username" value="root" placeholder="默认: root">
+        </div>
+        <div class="form-group">
+          <label for="password">密码:</label>
+          <input type="password" id="password" placeholder="输入密码" required>
+        </div>
+        <button id="connectBtn" class="btn btn-primary">连接设备</button>
+        <div id="connectionStatus" class="status-message"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 功能页面 -->
+  <div id="mainPage" class="page">
+    <div class="container">
+      <div class="header">
+        <h1>reMarkable Manager</h1>
+        <button id="disconnectBtn" class="btn btn-secondary">断开连接</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="fonts">字体管理</button>
+        <button class="tab-btn" data-tab="wallpaper">壁纸设置</button>
+      </div>
+
+      <!-- 字体管理标签 -->
+      <div id="fontsTab" class="tab-content active">
+        <h2>字体管理</h2>
+
+        <div class="section">
+          <h3>内置字体库</h3>
+          <div id="builtinFontsList" class="font-list">
+            <!-- 动态加载字体列表 -->
+          </div>
+        </div>
+
+        <div class="section">
+          <h3>自定义字体</h3>
+          <button id="selectCustomFontsBtn" class="btn btn-secondary">选择字体文件</button>
+          <div id="customFontsList" class="custom-fonts-list"></div>
+        </div>
+
+        <div class="action-buttons">
+          <button id="installFontsBtn" class="btn btn-primary" disabled>安装选中的字体</button>
+        </div>
+
+        <div id="fontStatus" class="status-message"></div>
+      </div>
+
+      <!-- 壁纸设置标签 -->
+      <div id="wallpaperTab" class="tab-content">
+        <h2>壁纸设置</h2>
+
+        <div class="section">
+          <p class="info-text">
+            选择一张图片作为设备的壁纸。建议使用 1872x1404 分辨率的图片以获得最佳效果。
+          </p>
+
+          <div class="wallpaper-preview">
+            <div id="wallpaperPreview" class="preview-box">
+              <span>暂无预览</span>
+            </div>
+          </div>
+
+          <div class="wallpaper-controls">
+            <button id="selectWallpaperBtn" class="btn btn-secondary">选择图片</button>
+            <button id="setWallpaperBtn" class="btn btn-primary" disabled>设置为壁纸</button>
+            <button id="restoreDefaultBtn" class="btn btn-secondary">恢复默认</button>
+          </div>
+        </div>
+
+        <div id="wallpaperStatus" class="status-message"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

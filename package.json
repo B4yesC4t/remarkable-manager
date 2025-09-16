@@ -1,0 +1,32 @@
+{
+  "name": "remarkable-manager",
+  "version": "1.0.0",
+  "description": "A macOS Electron app for managing fonts and wallpapers on reMarkable devices",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder",
+    "dist": "electron-builder --mac"
+  },
+  "keywords": [],
+  "author": "Efflora",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^27.0.0",
+    "electron-builder": "^24.6.4"
+  },
+  "dependencies": {
+    "ssh2": "^1.15.0"
+  },
+  "build": {
+    "appId": "com.efflora.remarkable-manager",
+    "productName": "reMarkable Manager",
+    "directories": {
+      "output": "dist"
+    },
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "icon.icns"
+    }
+  }
+}
