@@ -1,4 +1,5 @@
-const { ipcRenderer } = require('electron');
+// 使用预加载脚本暴露的安全 API
+const electronAPI = window.electronAPI;
 
 // 页面元素
 const connectionPage = document.getElementById('connectionPage');
@@ -58,7 +59,7 @@ connectBtn.addEventListener('click', async () => {
   showStatus(connectionStatus, '正在连接设备...', 'info');
 
   try {
-    const result = await ipcRenderer.invoke('connect-ssh', { ip, username, password });
+    const result = await electronAPI.connectSSH({ ip, username, password });
 
     if (result.success) {
       showStatus(connectionStatus, '连接成功！', 'success');
@@ -78,7 +79,7 @@ connectBtn.addEventListener('click', async () => {
 
 // 断开连接
 disconnectBtn.addEventListener('click', async () => {
-  const result = await ipcRenderer.invoke('disconnect-ssh');
+  const result = await electronAPI.disconnectSSH();
   if (result.success) {
     mainPage.classList.remove('active');
     connectionPage.classList.add('active');
@@ -115,7 +116,7 @@ tabBtns.forEach(btn => {
 
 // 加载内置字体
 async function loadBuiltinFonts() {
-  const fonts = await ipcRenderer.invoke('get-builtin-fonts');
+  const fonts = await electronAPI.getBuiltinFonts();
 
   builtinFontsList.innerHTML = '';
   fonts.forEach(font => {
@@ -144,7 +145,7 @@ async function loadBuiltinFonts() {
 
 // 选择自定义字体
 selectCustomFontsBtn.addEventListener('click', async () => {
-  const filePaths = await ipcRenderer.invoke('select-custom-fonts');
+  const filePaths = await electronAPI.selectCustomFonts();
 
   filePaths.forEach(path => {
     if (!customFonts.includes(path)) {
@@ -191,7 +192,7 @@ installFontsBtn.addEventListener('click', async () => {
   showStatus(fontStatus, '正在安装字体...', 'info');
 
   try {
-    const result = await ipcRenderer.invoke('install-fonts', Array.from(selectedFonts));
+    const result = await electronAPI.installFonts(Array.from(selectedFonts));
 
     if (result.success) {
       showStatus(fontStatus, result.message, 'success');
@@ -217,7 +218,7 @@ installFontsBtn.addEventListener('click', async () => {
 
 // 选择壁纸
 selectWallpaperBtn.addEventListener('click', async () => {
-  const imagePath = await ipcRenderer.invoke('select-wallpaper');
+  const imagePath = await electronAPI.selectWallpaper();
 
   if (imagePath) {
     selectedWallpaper = imagePath;
@@ -241,7 +242,7 @@ setWallpaperBtn.addEventListener('click', async () => {
   showStatus(wallpaperStatus, '正在设置壁纸...', 'info');
 
   try {
-    const result = await ipcRenderer.invoke('set-wallpaper', selectedWallpaper);
+    const result = await electronAPI.setWallpaper(selectedWallpaper);
 
     if (result.success) {
       showStatus(wallpaperStatus, result.message, 'success');
@@ -263,7 +264,7 @@ restoreDefaultBtn.addEventListener('click', async () => {
   showStatus(wallpaperStatus, '正在恢复默认壁纸...', 'info');
 
   try {
-    const result = await ipcRenderer.invoke('restore-default-wallpaper');
+    const result = await electronAPI.restoreDefaultWallpaper();
 
     if (result.success) {
       showStatus(wallpaperStatus, result.message, 'success');

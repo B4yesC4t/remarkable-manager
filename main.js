@@ -12,8 +12,9 @@ function createWindow() {
     width: 900,
     height: 700,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js')
     },
     titleBarStyle: 'hiddenInset',
     resizable: false
@@ -137,7 +138,9 @@ function uploadFile(localPath, remotePath) {
 
 // 获取内置字体列表
 ipcMain.handle('get-builtin-fonts', async () => {
-  const fontsDir = '/Users/b4yesc4t/Downloads/popular-fonts-master';
+  // 使用配置化的路径，支持环境变量或用户主目录
+  const fontsDir = process.env.REMARKABLE_FONTS_DIR ||
+                   path.join(require('os').homedir(), 'Downloads/popular-fonts-master');
   try {
     const files = await fs.readdir(fontsDir);
     const fonts = [];
@@ -200,8 +203,9 @@ ipcMain.handle('install-fonts', async (event, fontPaths) => {
   <cachedir>/var/cache/fontconfig</cachedir>
 </fontconfig>`;
 
-      // 写入配置文件
-      await executeSSHCommand(`echo '${fontConfig}' > /etc/fonts/local.conf`);
+      // 安全地写入配置文件，避免命令注入
+      const escapedConfig = fontConfig.replace(/'/g, "'\\'''");
+      await executeSSHCommand(`printf '%s' '${escapedConfig}' > /etc/fonts/local.conf`);
     } catch (e) {
       console.log('更新字体配置失败:', e);
     }
