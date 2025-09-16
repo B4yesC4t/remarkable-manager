@@ -496,7 +496,8 @@ ipcMain.handle('set-wallpaper', async (event, imagePath, deviceType = 'rm2', cro
         if (cropParams && cropParams.width > 0 && cropParams.height > 0) {
           // 如果有裁剪参数，先裁剪再调整大小
           console.log(`[壁纸设置] 应用裁剪: ${cropParams.width}x${cropParams.height}+${cropParams.x}+${cropParams.y}`);
-          convertCommand = `convert ${tempRemotePath} -crop ${cropParams.width}x${cropParams.height}+${cropParams.x}+${cropParams.y} -resize ${resolution.width}x${resolution.height}! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png`;
+          // +repage 重置虚拟画布，确保裁剪后的图片坐标正确
+          convertCommand = `convert ${tempRemotePath} -crop ${cropParams.width}x${cropParams.height}+${cropParams.x}+${cropParams.y} +repage -resize ${resolution.width}x${resolution.height}! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png`;
         } else {
           // 没有裁剪参数，直接调整大小
           convertCommand = `convert ${tempRemotePath} -resize ${resolution.width}x${resolution.height}! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png`;

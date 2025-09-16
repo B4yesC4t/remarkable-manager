@@ -429,6 +429,7 @@ function initializeApp() {
   let imageNaturalHeight = 0;
   let imageDisplayWidth = 0;
   let imageDisplayHeight = 0;
+  let currentZoomScale = 1;  // 添加变量来跟踪当前的缩放比例
 
   // 初始化裁剪框
   function initCropBox(img) {
@@ -457,6 +458,11 @@ function initializeApp() {
     canvas.style.display = 'block';
     cropBoxEl.style.display = 'block';
     cropControls.style.display = 'block';
+
+    // 重置缩放滑块
+    currentZoomScale = 1;
+    zoomSlider.value = 100;
+    zoomValue.textContent = '100%';
 
     // 设置canvas
     const ctx = canvas.getContext('2d');
@@ -515,13 +521,18 @@ function initializeApp() {
 
     // 缩放功能
     zoomSlider.addEventListener('input', function() {
-      const scale = this.value / 100;
-      cropData.scale = scale;
+      currentZoomScale = this.value / 100;
       zoomValue.textContent = this.value + '%';
 
+      // 基础缩放比例（适应容器）
+      const baseScale = Math.min((previewBoxRect.width - 20) / imageNaturalWidth, (previewBoxRect.height - 20) / imageNaturalHeight);
+
+      // 应用用户缩放
+      const finalScale = baseScale * currentZoomScale;
+
       // 重新计算显示尺寸
-      imageDisplayWidth = imageNaturalWidth * scale * Math.min((previewBoxRect.width - 20) / imageNaturalWidth, (previewBoxRect.height - 20) / imageNaturalHeight);
-      imageDisplayHeight = imageNaturalHeight * scale * Math.min((previewBoxRect.width - 20) / imageNaturalWidth, (previewBoxRect.height - 20) / imageNaturalHeight);
+      imageDisplayWidth = imageNaturalWidth * finalScale;
+      imageDisplayHeight = imageNaturalHeight * finalScale;
 
       canvas.width = imageDisplayWidth;
       canvas.height = imageDisplayHeight;
@@ -708,7 +719,11 @@ function initializeApp() {
           width: Math.round(cropData.width * scaleRatio),
           height: Math.round(cropData.height * scaleRatio)
         };
-        console.log('[DEBUG] Crop params:', cropParams);
+        console.log('[DEBUG] Image dimensions - Natural:', imageNaturalWidth, 'x', imageNaturalHeight);
+        console.log('[DEBUG] Image dimensions - Display:', imageDisplayWidth, 'x', imageDisplayHeight);
+        console.log('[DEBUG] Scale ratio:', scaleRatio);
+        console.log('[DEBUG] Crop data (display coords):', cropData);
+        console.log('[DEBUG] Crop params (natural coords):', cropParams);
       }
 
       try {
