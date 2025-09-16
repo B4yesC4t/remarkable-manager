@@ -106,7 +106,27 @@
 
           <div class="wallpaper-preview">
             <div id="wallpaperPreview" class="preview-box">
-              <span>暂无预览</span>
+              <span class="preview-placeholder">暂无预览</span>
+              <canvas id="previewCanvas" style="display: none;"></canvas>
+              <div id="cropBox" class="crop-box" style="display: none;">
+                <div class="crop-handle crop-handle-nw"></div>
+                <div class="crop-handle crop-handle-ne"></div>
+                <div class="crop-handle crop-handle-sw"></div>
+                <div class="crop-handle crop-handle-se"></div>
+                <div class="crop-handle crop-handle-n"></div>
+                <div class="crop-handle crop-handle-s"></div>
+                <div class="crop-handle crop-handle-e"></div>
+                <div class="crop-handle crop-handle-w"></div>
+              </div>
+            </div>
+            <div class="crop-controls" style="display: none;">
+              <div class="zoom-control">
+                <label>缩放: <span id="zoomValue">100%</span></label>
+                <input type="range" id="zoomSlider" min="50" max="200" value="100">
+              </div>
+              <div class="crop-info">
+                <span>按住虚线框拖动调整位置，拖动角点调整大小</span>
+              </div>
             </div>
           </div>
 

@@ -14,6 +14,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 壁纸管理相关
   selectWallpaper: () => ipcRenderer.invoke('select-wallpaper'),
-  setWallpaper: (imagePath, deviceType) => ipcRenderer.invoke('set-wallpaper', imagePath, deviceType),
+  setWallpaper: (imagePath, deviceType, cropParams) => ipcRenderer.invoke('set-wallpaper', imagePath, deviceType, cropParams),
   restoreDefaultWallpaper: () => ipcRenderer.invoke('restore-default-wallpaper')
 });

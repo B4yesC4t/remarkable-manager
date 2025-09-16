@@ -408,6 +408,251 @@ function initializeApp() {
     });
   });
 
+  // 裁剪框相关变量
+  let cropData = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    scale: 1
+  };
+  let isDragging = false;
+  let isResizing = false;
+  let startX = 0;
+  let startY = 0;
+  let startLeft = 0;
+  let startTop = 0;
+  let startWidth = 0;
+  let startHeight = 0;
+  let currentHandle = null;
+  let imageNaturalWidth = 0;
+  let imageNaturalHeight = 0;
+  let imageDisplayWidth = 0;
+  let imageDisplayHeight = 0;
+
+  // 初始化裁剪框
+  function initCropBox(img) {
+    const previewBox = document.getElementById('wallpaperPreview');
+    const canvas = document.getElementById('previewCanvas');
+    const cropBoxEl = document.getElementById('cropBox');
+    const cropControls = document.querySelector('.crop-controls');
+    const zoomSlider = document.getElementById('zoomSlider');
+    const zoomValue = document.getElementById('zoomValue');
+
+    // 隐藏占位符
+    const placeholder = previewBox.querySelector('.preview-placeholder');
+    if (placeholder) placeholder.style.display = 'none';
+
+    // 获取选中的设备分辨率
+    const deviceType = document.querySelector('input[name="deviceType"]:checked')?.value || 'rm2';
+    const deviceResolutions = {
+      'rm2': { width: 1870, height: 2460 },
+      'rmp': { width: 1620, height: 2160 },
+      'rmpm': { width: 954, height: 1696 }
+    };
+    const targetRes = deviceResolutions[deviceType];
+    const aspectRatio = targetRes.width / targetRes.height;
+
+    // 显示canvas和控制器
+    canvas.style.display = 'block';
+    cropBoxEl.style.display = 'block';
+    cropControls.style.display = 'block';
+
+    // 设置canvas
+    const ctx = canvas.getContext('2d');
+    const previewBoxRect = previewBox.getBoundingClientRect();
+
+    // 加载图片
+    const imgEl = new Image();
+    imgEl.onload = function() {
+      imageNaturalWidth = imgEl.naturalWidth;
+      imageNaturalHeight = imgEl.naturalHeight;
+
+      // 计算图片显示尺寸
+      const maxWidth = previewBoxRect.width - 20;
+      const maxHeight = previewBoxRect.height - 20;
+      let scale = Math.min(maxWidth / imageNaturalWidth, maxHeight / imageNaturalHeight);
+
+      imageDisplayWidth = imageNaturalWidth * scale;
+      imageDisplayHeight = imageNaturalHeight * scale;
+
+      // 设置canvas尺寸
+      canvas.width = imageDisplayWidth;
+      canvas.height = imageDisplayHeight;
+      canvas.style.width = imageDisplayWidth + 'px';
+      canvas.style.height = imageDisplayHeight + 'px';
+
+      // 居中canvas
+      canvas.style.left = (previewBoxRect.width - imageDisplayWidth) / 2 + 'px';
+      canvas.style.top = (previewBoxRect.height - imageDisplayHeight) / 2 + 'px';
+
+      // 绘制图片
+      ctx.drawImage(imgEl, 0, 0, imageDisplayWidth, imageDisplayHeight);
+
+      // 初始化裁剪框（居中，覆盖60%的面积）
+      const cropWidth = Math.min(imageDisplayWidth * 0.6, imageDisplayHeight * 0.6 * aspectRatio);
+      const cropHeight = cropWidth / aspectRatio;
+
+      cropData.width = cropWidth;
+      cropData.height = cropHeight;
+      cropData.x = (imageDisplayWidth - cropWidth) / 2;
+      cropData.y = (imageDisplayHeight - cropHeight) / 2;
+
+      updateCropBox();
+    };
+    imgEl.src = img.src;
+
+    // 更新裁剪框位置和大小
+    function updateCropBox() {
+      const canvasRect = canvas.getBoundingClientRect();
+      const previewRect = previewBox.getBoundingClientRect();
+
+      cropBoxEl.style.width = cropData.width + 'px';
+      cropBoxEl.style.height = cropData.height + 'px';
+      cropBoxEl.style.left = (canvasRect.left - previewRect.left + cropData.x) + 'px';
+      cropBoxEl.style.top = (canvasRect.top - previewRect.top + cropData.y) + 'px';
+    }
+
+    // 缩放功能
+    zoomSlider.addEventListener('input', function() {
+      const scale = this.value / 100;
+      cropData.scale = scale;
+      zoomValue.textContent = this.value + '%';
+
+      // 重新计算显示尺寸
+      imageDisplayWidth = imageNaturalWidth * scale * Math.min((previewBoxRect.width - 20) / imageNaturalWidth, (previewBoxRect.height - 20) / imageNaturalHeight);
+      imageDisplayHeight = imageNaturalHeight * scale * Math.min((previewBoxRect.width - 20) / imageNaturalWidth, (previewBoxRect.height - 20) / imageNaturalHeight);
+
+      canvas.width = imageDisplayWidth;
+      canvas.height = imageDisplayHeight;
+      canvas.style.width = imageDisplayWidth + 'px';
+      canvas.style.height = imageDisplayHeight + 'px';
+
+      // 居中canvas
+      canvas.style.left = (previewBoxRect.width - imageDisplayWidth) / 2 + 'px';
+      canvas.style.top = (previewBoxRect.height - imageDisplayHeight) / 2 + 'px';
+
+      // 重绘图片
+      ctx.drawImage(imgEl, 0, 0, imageDisplayWidth, imageDisplayHeight);
+
+      // 调整裁剪框
+      cropData.width = Math.min(cropData.width, imageDisplayWidth);
+      cropData.height = Math.min(cropData.height, imageDisplayHeight);
+      cropData.x = Math.min(cropData.x, imageDisplayWidth - cropData.width);
+      cropData.y = Math.min(cropData.y, imageDisplayHeight - cropData.height);
+
+      updateCropBox();
+    });
+
+    // 拖动裁剪框
+    cropBoxEl.addEventListener('mousedown', function(e) {
+      if (e.target.classList.contains('crop-handle')) {
+        // 调整大小
+        isResizing = true;
+        currentHandle = e.target.className.split(' ')[1];
+        startX = e.clientX;
+        startY = e.clientY;
+        startWidth = cropData.width;
+        startHeight = cropData.height;
+        startLeft = cropData.x;
+        startTop = cropData.y;
+      } else {
+        // 拖动
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        startLeft = cropData.x;
+        startTop = cropData.y;
+      }
+      e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', function(e) {
+      if (isDragging) {
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+
+        cropData.x = Math.max(0, Math.min(startLeft + dx, imageDisplayWidth - cropData.width));
+        cropData.y = Math.max(0, Math.min(startTop + dy, imageDisplayHeight - cropData.height));
+
+        updateCropBox();
+      } else if (isResizing) {
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        const aspectRatio = targetRes.width / targetRes.height;
+
+        switch(currentHandle) {
+          case 'crop-handle-se':
+            cropData.width = Math.max(50, Math.min(startWidth + dx, imageDisplayWidth - cropData.x));
+            cropData.height = cropData.width / aspectRatio;
+            break;
+          case 'crop-handle-sw':
+            cropData.width = Math.max(50, Math.min(startWidth - dx, startLeft + startWidth));
+            cropData.height = cropData.width / aspectRatio;
+            cropData.x = startLeft + startWidth - cropData.width;
+            break;
+          case 'crop-handle-ne':
+            cropData.width = Math.max(50, Math.min(startWidth + dx, imageDisplayWidth - cropData.x));
+            cropData.height = cropData.width / aspectRatio;
+            cropData.y = startTop + startHeight - cropData.height;
+            break;
+          case 'crop-handle-nw':
+            cropData.width = Math.max(50, Math.min(startWidth - dx, startLeft + startWidth));
+            cropData.height = cropData.width / aspectRatio;
+            cropData.x = startLeft + startWidth - cropData.width;
+            cropData.y = startTop + startHeight - cropData.height;
+            break;
+          case 'crop-handle-e':
+            cropData.width = Math.max(50, Math.min(startWidth + dx, imageDisplayWidth - cropData.x));
+            cropData.height = cropData.width / aspectRatio;
+            break;
+          case 'crop-handle-w':
+            cropData.width = Math.max(50, Math.min(startWidth - dx, startLeft + startWidth));
+            cropData.height = cropData.width / aspectRatio;
+            cropData.x = startLeft + startWidth - cropData.width;
+            break;
+          case 'crop-handle-s':
+            cropData.height = Math.max(50 / aspectRatio, Math.min(startHeight + dy, imageDisplayHeight - cropData.y));
+            cropData.width = cropData.height * aspectRatio;
+            break;
+          case 'crop-handle-n':
+            cropData.height = Math.max(50 / aspectRatio, Math.min(startHeight - dy, startTop + startHeight));
+            cropData.width = cropData.height * aspectRatio;
+            cropData.y = startTop + startHeight - cropData.height;
+            break;
+        }
+
+        updateCropBox();
+      }
+    });
+
+    document.addEventListener('mouseup', function() {
+      isDragging = false;
+      isResizing = false;
+      currentHandle = null;
+    });
+
+    // 设备切换时更新裁剪框比例
+    document.querySelectorAll('input[name="deviceType"]').forEach(radio => {
+      radio.addEventListener('change', function() {
+        if (canvas.style.display === 'block') {
+          const newDevice = this.value;
+          const newRes = deviceResolutions[newDevice];
+          const newAspectRatio = newRes.width / newRes.height;
+
+          // 调整裁剪框比例
+          cropData.height = cropData.width / newAspectRatio;
+          if (cropData.height > imageDisplayHeight) {
+            cropData.height = imageDisplayHeight;
+            cropData.width = cropData.height * newAspectRatio;
+          }
+
+          updateCropBox();
+        }
+      });
+    });
+  }
+
   // 选择壁纸
   if (selectWallpaperBtn) {
     selectWallpaperBtn.addEventListener('click', async () => {
@@ -419,12 +664,13 @@ function initializeApp() {
         if (imagePath) {
           selectedWallpaper = imagePath;
 
-          // 显示预览
+          // 显示预览并初始化裁剪框
           if (wallpaperPreview) {
             const img = document.createElement('img');
             img.src = `file://${imagePath}`;
-            wallpaperPreview.innerHTML = '';
-            wallpaperPreview.appendChild(img);
+            img.onload = function() {
+              initCropBox(img);
+            };
           }
 
           if (setWallpaperBtn) setWallpaperBtn.disabled = false;
@@ -452,8 +698,21 @@ function initializeApp() {
       const deviceType = deviceTypeElement ? deviceTypeElement.value : 'rm2';
       console.log('[DEBUG] Selected device type:', deviceType);
 
+      // 计算实际的裁剪参数（转换回原始图片坐标）
+      let cropParams = null;
+      if (imageNaturalWidth > 0 && imageDisplayWidth > 0) {
+        const scaleRatio = imageNaturalWidth / imageDisplayWidth;
+        cropParams = {
+          x: Math.round(cropData.x * scaleRatio),
+          y: Math.round(cropData.y * scaleRatio),
+          width: Math.round(cropData.width * scaleRatio),
+          height: Math.round(cropData.height * scaleRatio)
+        };
+        console.log('[DEBUG] Crop params:', cropParams);
+      }
+
       try {
-        const result = await window.electronAPI.setWallpaper(selectedWallpaper, deviceType);
+        const result = await window.electronAPI.setWallpaper(selectedWallpaper, deviceType, cropParams);
         console.log('[DEBUG] Set wallpaper result:', result);
 
         if (result.success) {
@@ -519,7 +778,21 @@ function initializeApp() {
           }
 
           if (wallpaperPreview) {
-            wallpaperPreview.innerHTML = '<span>暂无预览</span>';
+            // 清空预览区域
+            const canvas = document.getElementById('previewCanvas');
+            const cropBox = document.getElementById('cropBox');
+            const cropControls = document.querySelector('.crop-controls');
+            const placeholder = wallpaperPreview.querySelector('.preview-placeholder');
+
+            if (canvas) canvas.style.display = 'none';
+            if (cropBox) cropBox.style.display = 'none';
+            if (cropControls) cropControls.style.display = 'none';
+            if (placeholder) {
+              placeholder.style.display = 'block';
+              placeholder.textContent = '暂无预览';
+            } else {
+              wallpaperPreview.innerHTML = '<span class="preview-placeholder">暂无预览</span>';
+            }
           }
           selectedWallpaper = null;
           if (setWallpaperBtn) setWallpaperBtn.disabled = true;

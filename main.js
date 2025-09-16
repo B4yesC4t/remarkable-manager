@@ -416,13 +416,14 @@ ipcMain.handle('select-wallpaper', async () => {
 });
 
 // 设置壁纸
-ipcMain.handle('set-wallpaper', async (event, imagePath, deviceType = 'rm2') => {
+ipcMain.handle('set-wallpaper', async (event, imagePath, deviceType = 'rm2', cropParams = null) => {
   try {
     // 基于参考文章的方法实现
     // https://farnsworth.engineering/index.php/2023/12/28/custom-backgrounds-on-the-remarkable-2-tablet/
 
     console.log('[壁纸设置] 开始设置壁纸...');
     console.log('[壁纸设置] 设备类型:', deviceType);
+    console.log('[壁纸设置] 裁剪参数:', cropParams);
 
     // 根据设备类型获取分辨率
     const deviceResolutions = {
@@ -489,11 +490,19 @@ ipcMain.handle('set-wallpaper', async (event, imagePath, deviceType = 'rm2') => 
 
       if (hasImageMagick.trim().endsWith('yes')) {
         console.log(`[壁纸设置] 使用 ImageMagick 转换图片为 ${resolution.width}x${resolution.height}...`);
-        // 使用 ImageMagick 转换和调整大小
-        // 使用 -resize 和 ! 强制指定尺寸，-depth 8 转为 8 位深度，-type Grayscale 转为灰度
-        await executeSSHCommand(`
-          convert ${tempRemotePath} -resize ${resolution.width}x${resolution.height}! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png
-        `);
+
+        // 构建 ImageMagick 命令
+        let convertCommand;
+        if (cropParams && cropParams.width > 0 && cropParams.height > 0) {
+          // 如果有裁剪参数，先裁剪再调整大小
+          console.log(`[壁纸设置] 应用裁剪: ${cropParams.width}x${cropParams.height}+${cropParams.x}+${cropParams.y}`);
+          convertCommand = `convert ${tempRemotePath} -crop ${cropParams.width}x${cropParams.height}+${cropParams.x}+${cropParams.y} -resize ${resolution.width}x${resolution.height}! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png`;
+        } else {
+          // 没有裁剪参数，直接调整大小
+          convertCommand = `convert ${tempRemotePath} -resize ${resolution.width}x${resolution.height}! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png`;
+        }
+
+        await executeSSHCommand(convertCommand);
         await executeSSHCommand(`cp -f /usr/share/remarkable/suspended.png /usr/share/remarkable/poweroff.png`);
       } else {
         console.log('[壁纸设置] ImageMagick 不可用，直接复制文件...');
