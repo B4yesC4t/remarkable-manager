@@ -388,6 +388,26 @@ function initializeApp() {
     });
   }
 
+  // 设备选择器事件监听
+  const deviceRadios = document.querySelectorAll('input[name="deviceType"]');
+  deviceRadios.forEach(radio => {
+    radio.addEventListener('change', () => {
+      console.log('[DEBUG] Device type changed to:', radio.value);
+
+      // 更新分辨率提示
+      const deviceInfo = {
+        'rm2': { width: 1870, height: 2460, name: 'reMarkable 2' },
+        'rmp': { width: 1620, height: 2160, name: 'reMarkable Paper Pro' },
+        'rmpm': { width: 954, height: 1696, name: 'reMarkable Paper Pro Move' }
+      };
+
+      const selected = deviceInfo[radio.value];
+      if (selected) {
+        console.log(`[DEBUG] Selected device: ${selected.name} (${selected.width}x${selected.height})`);
+      }
+    });
+  });
+
   // 选择壁纸
   if (selectWallpaperBtn) {
     selectWallpaperBtn.addEventListener('click', async () => {
@@ -427,8 +447,13 @@ function initializeApp() {
       setWallpaperBtn.innerHTML = '正在设置<span class="loading"></span>';
       showStatus(wallpaperStatus, '正在设置壁纸...', 'info');
 
+      // 获取选中的设备类型
+      const deviceTypeElement = document.querySelector('input[name="deviceType"]:checked');
+      const deviceType = deviceTypeElement ? deviceTypeElement.value : 'rm2';
+      console.log('[DEBUG] Selected device type:', deviceType);
+
       try {
-        const result = await window.electronAPI.setWallpaper(selectedWallpaper);
+        const result = await window.electronAPI.setWallpaper(selectedWallpaper, deviceType);
         console.log('[DEBUG] Set wallpaper result:', result);
 
         if (result.success) {

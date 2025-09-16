@@ -416,12 +416,23 @@ ipcMain.handle('select-wallpaper', async () => {
 });
 
 // 设置壁纸
-ipcMain.handle('set-wallpaper', async (event, imagePath) => {
+ipcMain.handle('set-wallpaper', async (event, imagePath, deviceType = 'rm2') => {
   try {
     // 基于参考文章的方法实现
     // https://farnsworth.engineering/index.php/2023/12/28/custom-backgrounds-on-the-remarkable-2-tablet/
 
     console.log('[壁纸设置] 开始设置壁纸...');
+    console.log('[壁纸设置] 设备类型:', deviceType);
+
+    // 根据设备类型获取分辨率
+    const deviceResolutions = {
+      'rm2': { width: 1870, height: 2460, name: 'reMarkable 2' },
+      'rmp': { width: 1620, height: 2160, name: 'reMarkable Paper Pro' },
+      'rmpm': { width: 954, height: 1696, name: 'reMarkable Paper Pro Move' }
+    };
+
+    const resolution = deviceResolutions[deviceType] || deviceResolutions['rm2'];
+    console.log(`[壁纸设置] 使用分辨率: ${resolution.width}x${resolution.height} (${resolution.name})`);
 
     // 1. 重新挂载文件系统为读写模式
     console.log('[壁纸设置] 正在重新挂载文件系统为读写模式...');
@@ -464,7 +475,7 @@ ipcMain.handle('set-wallpaper', async (event, imagePath) => {
     await uploadFile(imagePath, tempRemotePath);
     console.log('[壁纸设置] 壁纸文件已上传');
 
-    // 5. 转换图片格式并调整大小（reMarkable 2 分辨率: 1872x1404）
+    // 5. 转换图片格式并调整大小
     console.log('[壁纸设置] 处理并设置壁纸...');
     try {
       // 先删除旧文件，避免 "File exists" 错误
@@ -477,14 +488,16 @@ ipcMain.handle('set-wallpaper', async (event, imagePath) => {
       const hasImageMagick = await executeSSHCommand('command -v convert && echo "yes" || echo "no"');
 
       if (hasImageMagick.trim().endsWith('yes')) {
-        console.log('[壁纸设置] 使用 ImageMagick 转换图片...');
+        console.log(`[壁纸设置] 使用 ImageMagick 转换图片为 ${resolution.width}x${resolution.height}...`);
         // 使用 ImageMagick 转换和调整大小
+        // 使用 -resize 和 ! 强制指定尺寸，-depth 8 转为 8 位深度，-type Grayscale 转为灰度
         await executeSSHCommand(`
-          convert ${tempRemotePath} -resize 1872x1404! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png
+          convert ${tempRemotePath} -resize ${resolution.width}x${resolution.height}! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png
         `);
         await executeSSHCommand(`cp -f /usr/share/remarkable/suspended.png /usr/share/remarkable/poweroff.png`);
       } else {
         console.log('[壁纸设置] ImageMagick 不可用，直接复制文件...');
+        console.log('[壁纸设置] 注意：图片未调整分辨率，可能显示效果不佳');
         // 直接复制文件
         await executeSSHCommand(`
           cp -f ${tempRemotePath} /usr/share/remarkable/suspended.png

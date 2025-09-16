@@ -72,8 +72,36 @@
         <h2>壁纸设置</h2>
 
         <div class="section">
+          <h3>选择您的设备型号</h3>
+          <div class="device-selector">
+            <label class="device-option">
+              <input type="radio" name="deviceType" value="rm2" checked>
+              <div class="device-card">
+                <div class="device-name">reMarkable 2</div>
+                <div class="device-resolution">1870 × 2460</div>
+              </div>
+            </label>
+            <label class="device-option">
+              <input type="radio" name="deviceType" value="rmp">
+              <div class="device-card">
+                <div class="device-name">reMarkable Paper Pro</div>
+                <div class="device-resolution">1620 × 2160</div>
+              </div>
+            </label>
+            <label class="device-option">
+              <input type="radio" name="deviceType" value="rmpm">
+              <div class="device-card">
+                <div class="device-name">Paper Pro Move</div>
+                <div class="device-resolution">954 × 1696</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="section">
+          <h3>选择壁纸图片</h3>
           <p class="info-text">
-            选择一张图片作为设备的壁纸。建议使用 1872x1404 分辨率的图片以获得最佳效果。
+            选择一张图片作为设备的壁纸。图片将根据您选择的设备自动调整分辨率。
           </p>
 
           <div class="wallpaper-preview">
