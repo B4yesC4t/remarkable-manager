@@ -7,6 +7,7 @@
     "start": "electron .",
     "build": "electron-builder",
     "dist": "electron-builder --mac",
+    "dist:unsigned": "electron-builder --mac -c.mac.identity=null",
     "test": "jest",
     "test:unit": "jest tests/unit",
     "test:coverage": "jest --coverage"
@@ -31,7 +32,12 @@
     },
     "mac": {
       "category": "public.app-category.utilities",
-      "icon": "icon.icns"
+      "icon": "icon.icns",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "entitlements": null,
+      "entitlementsInherit": null,
+      "type": "development"
     }
   }
 }
