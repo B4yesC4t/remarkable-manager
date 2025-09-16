@@ -48,27 +48,110 @@ app.on('activate', () => {
 // SSH 连接处理
 ipcMain.handle('connect-ssh', async (event, { ip, username, password }) => {
   return new Promise((resolve) => {
+    // 如果已有连接，先断开
+    if (sshConnection) {
+      try {
+        sshConnection.end();
+        sshConnection = null;
+      } catch (e) {
+        console.log('断开旧连接时出错:', e);
+      }
+    }
+
     const conn = new Client();
+    let isResolved = false;
+
+    // 设置超时定时器
+    const timeoutTimer = setTimeout(() => {
+      if (!isResolved) {
+        isResolved = true;
+        console.error('[SSH] 连接超时 (30秒)');
+        conn.end();
+        resolve({ success: false, message: '连接超时，请检查网络和设备是否可达' });
+      }
+    }, 30000); // 30秒超时
 
     conn.on('ready', () => {
-      sshConnection = conn;
-      resolve({ success: true, message: '连接成功' });
+      if (!isResolved) {
+        isResolved = true;
+        clearTimeout(timeoutTimer);
+        sshConnection = conn;
+        console.log('[SSH] 连接成功');
+        resolve({ success: true, message: '连接成功' });
+      }
     })
     .on('error', (err) => {
-      console.error('SSH连接错误:', err);
-      resolve({ success: false, message: `连接失败: ${err.message}` });
+      if (!isResolved) {
+        isResolved = true;
+        clearTimeout(timeoutTimer);
+        console.error('[SSH] 连接错误:', err.message);
+        console.error('[SSH] 错误代码:', err.code);
+        console.error('[SSH] 错误详情:', err);
+
+        let errorMessage = '连接失败';
+        if (err.code === 'ENOTFOUND') {
+          errorMessage = `无法解析主机地址: ${ip}`;
+        } else if (err.code === 'ECONNREFUSED') {
+          errorMessage = `连接被拒绝，请确认设备IP地址和SSH服务是否开启`;
+        } else if (err.code === 'ETIMEDOUT' || err.code === 'ECONNABORTED') {
+          errorMessage = `连接超时，请检查网络连接`;
+        } else if (err.code === 'EHOSTUNREACH' || err.code === 'ENETUNREACH') {
+          errorMessage = `无法连接到设备 ${ip}，请检查：\n1. 设备是否开机\n2. IP地址是否正确\n3. 设备和电脑是否在同一网络\n4. 防火墙是否阻止了连接`;
+        } else if (err.level === 'client-authentication') {
+          errorMessage = `认证失败，请检查用户名和密码是否正确`;
+        } else {
+          errorMessage = `连接失败: ${err.message || err.code || '未知错误'}`;
+        }
+
+        resolve({ success: false, message: errorMessage });
+      }
     })
-    .connect({
-      host: ip,
-      port: 22,
-      username: username || 'root',
-      password: password,
-      readyTimeout: 20000, // 20秒超时
-      algorithms: {
-        serverHostKey: ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa', 'ecdsa-sha2-nistp256', 'ssh-ed25519'],
-        cipher: ['aes128-gcm', 'aes128-gcm@openssh.com', 'aes256-gcm', 'aes256-gcm@openssh.com', 'aes128-ctr', 'aes192-ctr', 'aes256-ctr']
+    .on('timeout', () => {
+      if (!isResolved) {
+        isResolved = true;
+        clearTimeout(timeoutTimer);
+        console.error('[SSH] 连接握手超时');
+        resolve({ success: false, message: '连接握手超时，设备响应太慢' });
+      }
+    })
+    .on('close', () => {
+      if (!isResolved) {
+        isResolved = true;
+        clearTimeout(timeoutTimer);
+        console.log('[SSH] 连接已关闭');
+        resolve({ success: false, message: '连接已关闭' });
       }
     });
+
+    console.log('[SSH] 正在连接到:', { host: ip, port: 22, username: username || 'root' });
+
+    // 开始连接
+    try {
+      conn.connect({
+        host: ip,
+        port: 22,
+        username: username || 'root',
+        password: password,
+        readyTimeout: 20000, // 20秒握手超时
+        keepaliveInterval: 5000, // 每5秒发送keepalive
+        keepaliveCountMax: 3, // 最多3次keepalive失败
+        // 不指定算法，让 SSH2 库自动协商
+        debug: process.env.SSH_DEBUG === 'true' ? (info) => {
+          if (info.includes('error') || info.includes('Error')) {
+            console.error('[SSH Debug]', info);
+          } else {
+            console.log('[SSH Debug]', info);
+          }
+        } : undefined
+      });
+    } catch (err) {
+      if (!isResolved) {
+        isResolved = true;
+        clearTimeout(timeoutTimer);
+        console.error('[SSH] 连接初始化失败:', err);
+        resolve({ success: false, message: `连接初始化失败: ${err.message}` });
+      }
+    }
   });
 });
 
@@ -80,6 +163,34 @@ ipcMain.handle('disconnect-ssh', async () => {
     return { success: true };
   }
   return { success: false, message: '没有活动的连接' };
+});
+
+// 测试网络连接（ping测试）
+ipcMain.handle('test-network', async (event, ip) => {
+  const { exec } = require('child_process');
+  return new Promise((resolve) => {
+    // 使用系统ping命令测试连通性
+    const isWindows = process.platform === 'win32';
+    const pingCommand = isWindows ? `ping -n 1 -w 1000 ${ip}` : `ping -c 1 -W 1 ${ip}`;
+
+    exec(pingCommand, (error, stdout, stderr) => {
+      if (error) {
+        console.log('[Network Test] Ping failed:', error.message);
+        resolve({
+          success: false,
+          reachable: false,
+          message: `设备 ${ip} 不可达，请检查：\n1. 设备是否开机\n2. IP地址是否正确\n3. 设备和电脑是否在同一网络`
+        });
+      } else {
+        console.log('[Network Test] Ping successful');
+        resolve({
+          success: true,
+          reachable: true,
+          message: `设备 ${ip} 网络可达`
+        });
+      }
+    });
+  });
 });
 
 // 执行 SSH 命令

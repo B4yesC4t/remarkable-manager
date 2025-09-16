@@ -88,25 +88,98 @@ function initializeApp() {
       connectBtn.innerHTML = '连接中<span class="loading"></span>';
       showStatus(connectionStatus, '正在连接设备...', 'info');
 
+      let result;  // 在 try 块外声明 result
       try {
         console.log('[DEBUG] Calling electronAPI.connectSSH...');
-        const result = await window.electronAPI.connectSSH({ ip, username, password });
+        result = await window.electronAPI.connectSSH({ ip, username, password });
         console.log('[DEBUG] SSH connection result:', result);
 
-        if (result.success) {
+        if (result && result.success) {
           showStatus(connectionStatus, '连接成功！', 'success');
           setTimeout(() => {
             connectionPage.classList.remove('active');
             mainPage.classList.add('active');
             loadBuiltinFonts();
           }, 1000);
+        } else if (result && !result.success) {
+          // 连接失败，显示详细错误信息
+          console.error('[ERROR] SSH connection failed:', result.message);
+          connectBtn.disabled = false;
+          connectBtn.innerHTML = '连接设备';
+
+          // 如果是网络不可达错误，执行网络测试
+          if (result.message && (result.message.includes('无法连接到设备') ||
+              result.message.includes('EHOSTUNREACH') ||
+              result.message.includes('ENETUNREACH'))) {
+            console.log('[DEBUG] 执行网络诊断...');
+            showStatus(connectionStatus, '正在诊断网络连接...', 'info');
+
+            // 执行ping测试
+            try {
+              const pingResult = await window.electronAPI.testNetwork(ip);
+              console.log('[DEBUG] Network test result:', pingResult);
+
+              if (!pingResult.reachable) {
+                // 网络不通，显示诊断结果
+                connectionStatus.innerHTML = `
+                  <div style="margin-bottom: 10px;"><strong>❌ 网络连接失败</strong></div>
+                  <div style="margin: 5px 0;">设备 ${ip} 无法访问</div>
+                  <div style="margin: 5px 0; font-size: 0.9em;">可能的原因：</div>
+                  <div style="margin: 2px 0; margin-left: 10px; font-size: 0.85em;">• 设备未开机或IP地址错误</div>
+                  <div style="margin: 2px 0; margin-left: 10px; font-size: 0.85em;">• 设备和电脑不在同一网络</div>
+                  <div style="margin: 2px 0; margin-left: 10px; font-size: 0.85em;">• 防火墙阻止了连接</div>
+                  <div style="margin-top: 10px; font-size: 0.9em;">💡 提示：请确认能在终端中 ping ${ip}</div>
+                `;
+                connectionStatus.className = 'status-message show error';
+              } else {
+                // 网络通但SSH连接失败
+                connectionStatus.innerHTML = `
+                  <div style="margin-bottom: 10px;"><strong>⚠️ 网络正常但SSH连接失败</strong></div>
+                  <div style="margin: 5px 0;">设备 ${ip} 可达但无法建立SSH连接</div>
+                  <div style="margin: 5px 0; font-size: 0.9em;">可能的原因：</div>
+                  <div style="margin: 2px 0; margin-left: 10px; font-size: 0.85em;">• SSH服务未启动</div>
+                  <div style="margin: 2px 0; margin-left: 10px; font-size: 0.85em;">• 用户名或密码错误</div>
+                  <div style="margin: 2px 0; margin-left: 10px; font-size: 0.85em;">• SSH端口(22)被防火墙阻止</div>
+                  <div style="margin-top: 10px; font-size: 0.9em;">💡 提示：请尝试在终端中执行 ssh ${username}@${ip}</div>
+                `;
+                connectionStatus.className = 'status-message show error';
+              }
+            } catch (error) {
+              console.error('[ERROR] Network test failed:', error);
+              // 如果网络测试也失败了，显示原始错误
+              showStatus(connectionStatus, result.message, 'error');
+            }
+          } else {
+            // 显示错误信息，对于多行错误使用换行
+            const errorMessage = result.message || '连接失败，请检查网络和设备';
+            if (errorMessage.includes('\n')) {
+              // 如果有多行，创建一个更详细的错误显示
+              connectionStatus.innerHTML = errorMessage.split('\n').map(line =>
+                `<div style="margin: 2px 0;">${line}</div>`
+              ).join('');
+              connectionStatus.className = 'status-message show error';
+            } else {
+              showStatus(connectionStatus, errorMessage, 'error');
+            }
+          }
+
+          // 错误信息不自动隐藏，让用户有时间阅读
+          return;
         } else {
-          showStatus(connectionStatus, result.message || '连接失败', 'error');
+          // 未预期的响应格式
+          console.error('[ERROR] Unexpected response format:', result);
+          showStatus(connectionStatus, '连接失败：未知响应格式', 'error');
         }
       } catch (error) {
-        console.error('[ERROR] Connection error:', error);
-        showStatus(connectionStatus, error.message || '连接失败', 'error');
-      } finally {
+        console.error('[ERROR] Connection exception:', error);
+        connectBtn.disabled = false;
+        connectBtn.innerHTML = '连接设备';
+        showStatus(connectionStatus, `连接异常: ${error.message || '未知错误'}`, 'error');
+        return;
+      }
+
+      // 只有在成功的情况下才在这里重置按钮
+      if (result && result.success) {
         connectBtn.disabled = false;
         connectBtn.innerHTML = '连接设备';
       }

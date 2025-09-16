@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // SSH 连接相关
   connectSSH: (credentials) => ipcRenderer.invoke('connect-ssh', credentials),
   disconnectSSH: () => ipcRenderer.invoke('disconnect-ssh'),
+  testNetwork: (ip) => ipcRenderer.invoke('test-network', ip),
 
   // 字体管理相关
   getBuiltinFonts: () => ipcRenderer.invoke('get-builtin-fonts'),
