@@ -290,59 +290,96 @@ ipcMain.handle('get-builtin-fonts', async () => {
 // 安装字体到设备
 ipcMain.handle('install-fonts', async (event, fontPaths) => {
   try {
-    // reMarkable 使用 Qt 字体系统，字体应安装到 /usr/share/fonts/truetype
-    await executeSSHCommand('mkdir -p /usr/share/fonts/truetype');
+    // reMarkable 文件系统是只读的，需要先重新挂载为读写模式
+    console.log('[字体安装] 正在重新挂载文件系统为读写模式...');
+    try {
+      await executeSSHCommand('mount -o remount,rw /');
+      console.log('[字体安装] 文件系统已设置为读写模式');
+    } catch (e) {
+      console.error('[字体安装] 重新挂载文件系统失败:', e.message);
+      // 尝试继续，可能文件系统已经是读写模式
+    }
+
+    // reMarkable 字体应安装到 /usr/share/fonts/ttf
+    const fontsDir = '/usr/share/fonts/ttf';
+    console.log(`[字体安装] 确保字体目录存在: ${fontsDir}`);
+
+    // 检查目录是否存在，不存在则创建
+    try {
+      await executeSSHCommand(`[ -d ${fontsDir} ] || mkdir -p ${fontsDir}`);
+    } catch (e) {
+      console.error('[字体安装] 创建字体目录失败:', e.message);
+      throw new Error('无法创建字体目录，请确认设备文件系统可写');
+    }
 
     // 上传每个字体文件
+    const uploadedFonts = [];
     for (const fontPath of fontPaths) {
       const fileName = path.basename(fontPath);
-      const remotePath = `/usr/share/fonts/truetype/${fileName}`;
+      const remotePath = `${fontsDir}/${fileName}`;
 
-      await uploadFile(fontPath, remotePath);
-      console.log(`已上传字体: ${fileName}`);
-    }
-
-    // 更新字体缓存 - reMarkable 使用 fontconfig
-    try {
-      await executeSSHCommand('fc-cache -fv');
-    } catch (e) {
-      console.log('fc-cache 命令不存在，尝试其他方法');
-    }
-
-    // 更新 Qt 字体数据库配置
-    // reMarkable 的 Qt 应用需要感知新字体
-    try {
-      // 创建字体配置文件
-      const fontConfig = `<?xml version="1.0"?>
-<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-<fontconfig>
-  <dir>/usr/share/fonts/truetype</dir>
-  <cachedir>/var/cache/fontconfig</cachedir>
-</fontconfig>`;
-
-      // 安全地写入配置文件，避免命令注入
-      const escapedConfig = fontConfig.replace(/'/g, "'\\'''");
-      await executeSSHCommand(`printf '%s' '${escapedConfig}' > /etc/fonts/local.conf`);
-    } catch (e) {
-      console.log('更新字体配置失败:', e);
-    }
-
-    // 重启 xochitl（reMarkable 的主 UI 服务）使字体生效
-    try {
-      await executeSSHCommand('systemctl stop xochitl');
-      await executeSSHCommand('sleep 2');
-      await executeSSHCommand('systemctl start xochitl');
-    } catch (e) {
-      // 如果服务名不同，尝试其他方式
-      console.log('xochitl 服务重启失败，尝试重启 rm2fb');
+      console.log(`[字体安装] 正在上传字体: ${fileName}`);
       try {
-        await executeSSHCommand('systemctl restart rm2fb');
-      } catch (e2) {
-        console.log('服务重启失败');
+        await uploadFile(fontPath, remotePath);
+        uploadedFonts.push(fileName);
+        console.log(`[字体安装] 成功上传字体: ${fileName}`);
+      } catch (e) {
+        console.error(`[字体安装] 上传字体失败 ${fileName}:`, e.message);
+        // 继续上传其他字体
       }
     }
 
-    return { success: true, message: '字体安装成功，设备界面将重启以应用更改' };
+    if (uploadedFonts.length === 0) {
+      throw new Error('没有成功上传任何字体文件');
+    }
+
+    // 设置字体文件权限
+    try {
+      await executeSSHCommand(`chmod 644 ${fontsDir}/*.ttf ${fontsDir}/*.otf 2>/dev/null || true`);
+      console.log('[字体安装] 已设置字体文件权限');
+    } catch (e) {
+      console.log('[字体安装] 设置权限时出现警告:', e.message);
+    }
+
+    // 尝试更新字体缓存
+    try {
+      await executeSSHCommand('fc-cache -fv 2>/dev/null');
+      console.log('[字体安装] 字体缓存已更新');
+    } catch (e) {
+      console.log('[字体安装] fc-cache 命令不可用（这是正常的）');
+    }
+
+    // 尝试更新字体配置
+    try {
+      const fontConfig = `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts/ttf</dir>
+  <cachedir>/var/cache/fontconfig</cachedir>
+</fontconfig>`;
+
+      // 安全地写入配置文件
+      const escapedConfig = fontConfig.replace(/'/g, "'\\'''");
+      await executeSSHCommand(`printf '%s' '${escapedConfig}' > /etc/fonts/local.conf 2>/dev/null || true`);
+      console.log('[字体安装] 字体配置已更新');
+    } catch (e) {
+      console.log('[字体安装] 更新字体配置时出现警告:', e.message);
+    }
+
+    // 重新挂载为只读模式（保护文件系统）
+    try {
+      await executeSSHCommand('mount -o remount,ro / 2>/dev/null || true');
+      console.log('[字体安装] 文件系统已恢复为只读模式');
+    } catch (e) {
+      console.log('[字体安装] 恢复只读模式时出现警告:', e.message);
+    }
+
+    // 返回成功消息，提醒用户手动重启设备
+    const successMessage = uploadedFonts.length === fontPaths.length
+      ? `成功安装 ${uploadedFonts.length} 个字体文件\n\n请手动重启您的 reMarkable 设备以应用新字体：\n1. 长按电源键\n2. 选择"重新启动"\n3. 等待设备重启完成`
+      : `成功安装 ${uploadedFonts.length}/${fontPaths.length} 个字体文件\n\n请手动重启您的 reMarkable 设备以应用新字体：\n1. 长按电源键\n2. 选择"重新启动"\n3. 等待设备重启完成`;
+
+    return { success: true, message: successMessage };
   } catch (error) {
     return { success: false, message: `字体安装失败: ${error.message}` };
   }

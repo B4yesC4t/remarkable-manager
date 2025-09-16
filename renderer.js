@@ -345,7 +345,27 @@ function initializeApp() {
         console.log('[DEBUG] Install result:', result);
 
         if (result.success) {
-          showStatus(fontStatus, result.message, 'success');
+          // 对于包含换行的成功消息，使用特殊显示方式
+          if (result.message && result.message.includes('\n')) {
+            fontStatus.innerHTML = result.message.split('\n').map(line => {
+              if (line.startsWith('请手动重启')) {
+                return `<div style="margin: 10px 0; font-weight: bold;">${line}</div>`;
+              } else if (line.match(/^\d\./)) {
+                return `<div style="margin: 2px 0 2px 20px;">${line}</div>`;
+              } else if (line) {
+                return `<div style="margin: 5px 0;">${line}</div>`;
+              }
+              return '';
+            }).filter(line => line).join('');
+            fontStatus.className = 'status-message show success';
+
+            // 成功消息显示更长时间
+            setTimeout(() => {
+              fontStatus.classList.remove('show');
+            }, 10000); // 10秒
+          } else {
+            showStatus(fontStatus, result.message, 'success');
+          }
 
           // 清空选择
           selectedFonts.clear();
