@@ -432,7 +432,23 @@ function initializeApp() {
         console.log('[DEBUG] Set wallpaper result:', result);
 
         if (result.success) {
-          showStatus(wallpaperStatus, result.message, 'success');
+          // 处理多行消息
+          if (result.message && result.message.includes('\n')) {
+            wallpaperStatus.innerHTML = result.message.split('\n').map(line => {
+              if (line) {
+                return `<div style="margin: 3px 0;">${line}</div>`;
+              }
+              return '';
+            }).filter(line => line).join('');
+            wallpaperStatus.className = 'status-message show success';
+
+            // 成功消息显示更长时间
+            setTimeout(() => {
+              wallpaperStatus.classList.remove('show');
+            }, 5000);
+          } else {
+            showStatus(wallpaperStatus, result.message, 'success');
+          }
         } else {
           showStatus(wallpaperStatus, result.message, 'error');
         }
@@ -459,7 +475,24 @@ function initializeApp() {
         console.log('[DEBUG] Restore result:', result);
 
         if (result.success) {
-          showStatus(wallpaperStatus, result.message, 'success');
+          // 处理多行消息
+          if (result.message && result.message.includes('\n')) {
+            wallpaperStatus.innerHTML = result.message.split('\n').map(line => {
+              if (line) {
+                return `<div style="margin: 3px 0;">${line}</div>`;
+              }
+              return '';
+            }).filter(line => line).join('');
+            wallpaperStatus.className = 'status-message show success';
+
+            // 成功消息显示更长时间
+            setTimeout(() => {
+              wallpaperStatus.classList.remove('show');
+            }, 5000);
+          } else {
+            showStatus(wallpaperStatus, result.message, 'success');
+          }
+
           if (wallpaperPreview) {
             wallpaperPreview.innerHTML = '<span>暂无预览</span>';
           }

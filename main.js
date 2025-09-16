@@ -421,42 +421,129 @@ ipcMain.handle('set-wallpaper', async (event, imagePath) => {
     // 基于参考文章的方法实现
     // https://farnsworth.engineering/index.php/2023/12/28/custom-backgrounds-on-the-remarkable-2-tablet/
 
-    // 1. 停止 xochitl 服务
-    await executeSSHCommand('systemctl stop xochitl');
+    console.log('[壁纸设置] 开始设置壁纸...');
 
-    // 2. 备份原始壁纸文件
-    await executeSSHCommand('cp -n /usr/share/remarkable/suspended.png /usr/share/remarkable/suspended.png.backup 2>/dev/null || true');
-    await executeSSHCommand('cp -n /usr/share/remarkable/poweroff.png /usr/share/remarkable/poweroff.png.backup 2>/dev/null || true');
+    // 1. 重新挂载文件系统为读写模式
+    console.log('[壁纸设置] 正在重新挂载文件系统为读写模式...');
+    try {
+      await executeSSHCommand('mount -o remount,rw /');
+      console.log('[壁纸设置] 文件系统已设置为读写模式');
+    } catch (e) {
+      console.error('[壁纸设置] 重新挂载文件系统失败:', e.message);
+      // 尝试继续，可能文件系统已经是读写模式
+    }
 
-    // 3. 上传新壁纸
+    // 2. 停止 xochitl 服务
+    console.log('[壁纸设置] 停止 xochitl 服务...');
+    try {
+      await executeSSHCommand('systemctl stop xochitl');
+    } catch (e) {
+      console.log('[壁纸设置] 停止服务时出现警告:', e.message);
+    }
+
+    // 3. 备份原始壁纸文件（只在第一次备份）
+    console.log('[壁纸设置] 检查并创建备份...');
+    try {
+      // 检查备份文件是否存在
+      await executeSSHCommand(`
+        if [ ! -f /usr/share/remarkable/suspended.png.backup ]; then
+          cp /usr/share/remarkable/suspended.png /usr/share/remarkable/suspended.png.backup
+        fi
+        if [ ! -f /usr/share/remarkable/poweroff.png.backup ]; then
+          cp /usr/share/remarkable/poweroff.png /usr/share/remarkable/poweroff.png.backup
+        fi
+      `);
+      console.log('[壁纸设置] 备份文件已准备');
+    } catch (e) {
+      console.log('[壁纸设置] 备份时出现警告:', e.message);
+    }
+
+    // 4. 上传新壁纸到临时目录
+    console.log('[壁纸设置] 上传新壁纸文件...');
     const tempRemotePath = '/tmp/custom_wallpaper.png';
     await uploadFile(imagePath, tempRemotePath);
+    console.log('[壁纸设置] 壁纸文件已上传');
 
-    // 4. 转换图片格式并调整大小（reMarkable 2 分辨率: 1872x1404）
-    await executeSSHCommand(`
-      if command -v convert &> /dev/null; then
-        convert ${tempRemotePath} -resize 1872x1404! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png
-        cp /usr/share/remarkable/suspended.png /usr/share/remarkable/poweroff.png
-      else
-        # 如果没有 ImageMagick，直接复制
-        cp ${tempRemotePath} /usr/share/remarkable/suspended.png
-        cp ${tempRemotePath} /usr/share/remarkable/poweroff.png
-      fi
-    `);
+    // 5. 转换图片格式并调整大小（reMarkable 2 分辨率: 1872x1404）
+    console.log('[壁纸设置] 处理并设置壁纸...');
+    try {
+      // 先删除旧文件，避免 "File exists" 错误
+      await executeSSHCommand(`
+        rm -f /usr/share/remarkable/suspended.png
+        rm -f /usr/share/remarkable/poweroff.png
+      `);
 
-    // 5. 清理临时文件
-    await executeSSHCommand(`rm -f ${tempRemotePath}`);
+      // 检查 ImageMagick 是否可用
+      const hasImageMagick = await executeSSHCommand('command -v convert && echo "yes" || echo "no"');
 
-    // 6. 重启 xochitl 服务
-    await executeSSHCommand('systemctl start xochitl');
+      if (hasImageMagick.trim().endsWith('yes')) {
+        console.log('[壁纸设置] 使用 ImageMagick 转换图片...');
+        // 使用 ImageMagick 转换和调整大小
+        await executeSSHCommand(`
+          convert ${tempRemotePath} -resize 1872x1404! -depth 8 -type Grayscale /usr/share/remarkable/suspended.png
+        `);
+        await executeSSHCommand(`cp -f /usr/share/remarkable/suspended.png /usr/share/remarkable/poweroff.png`);
+      } else {
+        console.log('[壁纸设置] ImageMagick 不可用，直接复制文件...');
+        // 直接复制文件
+        await executeSSHCommand(`
+          cp -f ${tempRemotePath} /usr/share/remarkable/suspended.png
+          cp -f ${tempRemotePath} /usr/share/remarkable/poweroff.png
+        `);
+      }
 
-    return { success: true, message: '壁纸设置成功' };
-  } catch (error) {
-    // 尝试恢复服务
+      // 设置文件权限
+      await executeSSHCommand(`
+        chmod 644 /usr/share/remarkable/suspended.png
+        chmod 644 /usr/share/remarkable/poweroff.png
+      `);
+      console.log('[壁纸设置] 壁纸文件已设置');
+    } catch (e) {
+      throw new Error(`设置壁纸文件失败: ${e.message}`);
+    }
+
+    // 6. 清理临时文件
+    console.log('[壁纸设置] 清理临时文件...');
+    try {
+      await executeSSHCommand(`rm -f ${tempRemotePath}`);
+    } catch (e) {
+      console.log('[壁纸设置] 清理临时文件时出现警告:', e.message);
+    }
+
+    // 7. 重新挂载为只读模式
+    console.log('[壁纸设置] 恢复文件系统为只读模式...');
+    try {
+      await executeSSHCommand('mount -o remount,ro / 2>/dev/null || true');
+      console.log('[壁纸设置] 文件系统已恢复为只读模式');
+    } catch (e) {
+      console.log('[壁纸设置] 恢复只读模式时出现警告:', e.message);
+    }
+
+    // 8. 重启 xochitl 服务
+    console.log('[壁纸设置] 重启 xochitl 服务...');
     try {
       await executeSSHCommand('systemctl start xochitl');
+      console.log('[壁纸设置] 服务已重启');
     } catch (e) {
-      console.error('恢复服务失败:', e);
+      console.log('[壁纸设置] 重启服务时出现警告:', e.message);
+    }
+
+    console.log('[壁纸设置] 壁纸设置完成！');
+    return {
+      success: true,
+      message: '壁纸设置成功！\n\n设备界面将自动重启以应用新壁纸。\n如果壁纸未更新，请手动重启设备。'
+    };
+  } catch (error) {
+    console.error('[壁纸设置] 设置失败:', error.message);
+
+    // 尝试恢复
+    try {
+      // 恢复只读模式
+      await executeSSHCommand('mount -o remount,ro / 2>/dev/null || true');
+      // 重启服务
+      await executeSSHCommand('systemctl start xochitl 2>/dev/null || true');
+    } catch (e) {
+      console.error('[壁纸设置] 恢复时出错:', e.message);
     }
 
     return { success: false, message: `壁纸设置失败: ${error.message}` };
@@ -466,22 +553,93 @@ ipcMain.handle('set-wallpaper', async (event, imagePath) => {
 // 恢复默认壁纸
 ipcMain.handle('restore-default-wallpaper', async () => {
   try {
-    await executeSSHCommand('systemctl stop xochitl');
+    console.log('[壁纸恢复] 开始恢复默认壁纸...');
 
-    // 恢复备份
-    await executeSSHCommand(`
-      if [ -f /usr/share/remarkable/suspended.png.backup ]; then
-        cp /usr/share/remarkable/suspended.png.backup /usr/share/remarkable/suspended.png
-      fi
-      if [ -f /usr/share/remarkable/poweroff.png.backup ]; then
-        cp /usr/share/remarkable/poweroff.png.backup /usr/share/remarkable/poweroff.png
-      fi
-    `);
+    // 1. 重新挂载文件系统为读写模式
+    console.log('[壁纸恢复] 正在重新挂载文件系统为读写模式...');
+    try {
+      await executeSSHCommand('mount -o remount,rw /');
+      console.log('[壁纸恢复] 文件系统已设置为读写模式');
+    } catch (e) {
+      console.error('[壁纸恢复] 重新挂载文件系统失败:', e.message);
+    }
 
-    await executeSSHCommand('systemctl start xochitl');
+    // 2. 停止 xochitl 服务
+    console.log('[壁纸恢复] 停止 xochitl 服务...');
+    try {
+      await executeSSHCommand('systemctl stop xochitl');
+    } catch (e) {
+      console.log('[壁纸恢复] 停止服务时出现警告:', e.message);
+    }
 
-    return { success: true, message: '已恢复默认壁纸' };
+    // 3. 恢复备份
+    console.log('[壁纸恢复] 恢复备份文件...');
+    try {
+      const restoreResult = await executeSSHCommand(`
+        restored=false
+        if [ -f /usr/share/remarkable/suspended.png.backup ]; then
+          rm -f /usr/share/remarkable/suspended.png
+          cp -f /usr/share/remarkable/suspended.png.backup /usr/share/remarkable/suspended.png
+          chmod 644 /usr/share/remarkable/suspended.png
+          restored=true
+        fi
+        if [ -f /usr/share/remarkable/poweroff.png.backup ]; then
+          rm -f /usr/share/remarkable/poweroff.png
+          cp -f /usr/share/remarkable/poweroff.png.backup /usr/share/remarkable/poweroff.png
+          chmod 644 /usr/share/remarkable/poweroff.png
+          restored=true
+        fi
+        if [ "$restored" = "true" ]; then
+          echo "RESTORED"
+        else
+          echo "NO_BACKUP"
+        fi
+      `);
+
+      if (restoreResult.trim() === 'NO_BACKUP') {
+        throw new Error('没有找到备份文件，无法恢复默认壁纸');
+      }
+      console.log('[壁纸恢复] 备份文件已恢复');
+    } catch (e) {
+      throw new Error(`恢复备份失败: ${e.message}`);
+    }
+
+    // 4. 重新挂载为只读模式
+    console.log('[壁纸恢复] 恢复文件系统为只读模式...');
+    try {
+      await executeSSHCommand('mount -o remount,ro / 2>/dev/null || true');
+      console.log('[壁纸恢复] 文件系统已恢复为只读模式');
+    } catch (e) {
+      console.log('[壁纸恢复] 恢复只读模式时出现警告:', e.message);
+    }
+
+    // 5. 重启 xochitl 服务
+    console.log('[壁纸恢复] 重启 xochitl 服务...');
+    try {
+      await executeSSHCommand('systemctl start xochitl');
+      console.log('[壁纸恢复] 服务已重启');
+    } catch (e) {
+      console.log('[壁纸恢复] 重启服务时出现警告:', e.message);
+    }
+
+    console.log('[壁纸恢复] 默认壁纸恢复完成！');
+    return {
+      success: true,
+      message: '已恢复默认壁纸！\n\n设备界面将自动重启以应用默认壁纸。'
+    };
   } catch (error) {
+    console.error('[壁纸恢复] 恢复失败:', error.message);
+
+    // 尝试恢复
+    try {
+      // 恢复只读模式
+      await executeSSHCommand('mount -o remount,ro / 2>/dev/null || true');
+      // 重启服务
+      await executeSSHCommand('systemctl start xochitl 2>/dev/null || true');
+    } catch (e) {
+      console.error('[壁纸恢复] 恢复时出错:', e.message);
+    }
+
     return { success: false, message: `恢复失败: ${error.message}` };
   }
 });
