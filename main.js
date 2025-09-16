@@ -170,30 +170,58 @@ ipcMain.handle('get-builtin-fonts', async () => {
 // 安装字体到设备
 ipcMain.handle('install-fonts', async (event, fontPaths) => {
   try {
-    // 创建字体目录
-    await executeSSHCommand('mkdir -p /usr/share/fonts/custom');
+    // reMarkable 使用 Qt 字体系统，字体应安装到 /usr/share/fonts/truetype
+    await executeSSHCommand('mkdir -p /usr/share/fonts/truetype');
 
     // 上传每个字体文件
     for (const fontPath of fontPaths) {
       const fileName = path.basename(fontPath);
-      const remotePath = `/usr/share/fonts/custom/${fileName}`;
+      const remotePath = `/usr/share/fonts/truetype/${fileName}`;
 
       await uploadFile(fontPath, remotePath);
       console.log(`已上传字体: ${fileName}`);
     }
 
-    // 更新字体缓存
-    await executeSSHCommand('fc-cache -fv');
-
-    // 对于 reMarkable 设备，可能需要重启 xochitl 服务
+    // 更新字体缓存 - reMarkable 使用 fontconfig
     try {
-      await executeSSHCommand('systemctl restart xochitl');
+      await executeSSHCommand('fc-cache -fv');
     } catch (e) {
-      // 如果服务不存在，忽略错误
-      console.log('xochitl 服务重启失败或不存在');
+      console.log('fc-cache 命令不存在，尝试其他方法');
     }
 
-    return { success: true, message: '字体安装成功' };
+    // 更新 Qt 字体数据库配置
+    // reMarkable 的 Qt 应用需要感知新字体
+    try {
+      // 创建字体配置文件
+      const fontConfig = `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts/truetype</dir>
+  <cachedir>/var/cache/fontconfig</cachedir>
+</fontconfig>`;
+
+      // 写入配置文件
+      await executeSSHCommand(`echo '${fontConfig}' > /etc/fonts/local.conf`);
+    } catch (e) {
+      console.log('更新字体配置失败:', e);
+    }
+
+    // 重启 xochitl（reMarkable 的主 UI 服务）使字体生效
+    try {
+      await executeSSHCommand('systemctl stop xochitl');
+      await executeSSHCommand('sleep 2');
+      await executeSSHCommand('systemctl start xochitl');
+    } catch (e) {
+      // 如果服务名不同，尝试其他方式
+      console.log('xochitl 服务重启失败，尝试重启 rm2fb');
+      try {
+        await executeSSHCommand('systemctl restart rm2fb');
+      } catch (e2) {
+        console.log('服务重启失败');
+      }
+    }
+
+    return { success: true, message: '字体安装成功，设备界面将重启以应用更改' };
   } catch (error) {
     return { success: false, message: `字体安装失败: ${error.message}` };
   }
