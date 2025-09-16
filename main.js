@@ -47,7 +47,7 @@ app.on('activate', () => {
 
 // SSH 连接处理
 ipcMain.handle('connect-ssh', async (event, { ip, username, password }) => {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const conn = new Client();
 
     conn.on('ready', () => {
@@ -55,13 +55,19 @@ ipcMain.handle('connect-ssh', async (event, { ip, username, password }) => {
       resolve({ success: true, message: '连接成功' });
     })
     .on('error', (err) => {
-      reject({ success: false, message: `连接失败: ${err.message}` });
+      console.error('SSH连接错误:', err);
+      resolve({ success: false, message: `连接失败: ${err.message}` });
     })
     .connect({
       host: ip,
       port: 22,
       username: username || 'root',
-      password: password
+      password: password,
+      readyTimeout: 20000, // 20秒超时
+      algorithms: {
+        serverHostKey: ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa', 'ecdsa-sha2-nistp256', 'ssh-ed25519'],
+        cipher: ['aes128-gcm', 'aes128-gcm@openssh.com', 'aes256-gcm', 'aes256-gcm@openssh.com', 'aes128-ctr', 'aes192-ctr', 'aes256-ctr']
+      }
     });
   });
 });
